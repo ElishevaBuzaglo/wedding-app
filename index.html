@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    
+    <title>Real Time</title>
+    <style>
+        /* כאן נשאר כל ה-CSS המקורי שלך בדיוק כפי שהיה */
+        :root { 
+            --win-green-dark: #26a641; 
+            --win-green-light: #e6f3e7;
+            --win-blue: #004578;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        
+        body { 
+            background: #f0f0f0; 
+            margin: 0; 
+            height: 100vh; 
+            overflow: hidden; 
+            display: flex; 
+            justify-content: center; 
+            align-items: flex-start; 
+            padding-top: 50px;
+            direction: rtl; 
+            /* תוספת קטנה למניעת סימון טקסט */
+            user-select: none;
+        }
+        
+        .window { 
+            width: 440px; 
+            background: white; 
+            border: 1px solid #707070; 
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2); 
+            position: absolute; 
+            transition: height 0.2s;
+        }
+
+        .window.maximized {
+            width: 100vw !important;
+            height: 100vh !important;
+            top: 0 !important;
+            left: 0 !important;
+        }
+
+        .window.minimized { height: 32px !important; overflow: hidden; }
+
+        .title-bar { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            height: 32px; 
+            padding-right: 12px; 
+            cursor: move; 
+            background: white;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .win-title { font-size: 11px; color: #333; pointer-events: none; }
+        
+        .controls { display: flex; height: 100%; }
+        .btn { width: 46px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #000; }
+        .btn:hover { background: #e5e5e5; }
+        .close:hover { background: #e81123; color: white; }
+
+        .content { padding: 18px 25px 10px 25px; }
+        .main-status { font-size: 18px; color: var(--win-blue); margin-bottom: 8px; }
+        
+        #graph-area { height: 130px; border: 1px solid #d9d9d9; background: #fff; margin-bottom: 15px; position: relative; overflow: hidden; }
+        .window.maximized #graph-area { height: calc(100vh - 250px); }
+        canvas { width: 100%; height: 100%; display: block; }
+
+        #progress-wrapper { height: 14px; background: #e6e6e6; border: 1px solid #bcbcbc; margin-bottom: 15px; display: none; }
+        #progress-bar { height: 100%; background: var(--win-green-dark); width: 0%; }
+
+        .details-text { font-size: 12px; color: #333; line-height: 1.7; }
+        .toggle-btn { cursor: pointer; color: #0067b8; font-size: 12px; margin-top: 15px; display: inline-block; }
+        
+        .setup { padding: 25px; display: flex; flex-direction: column; gap: 10px; }
+        .setup input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        .setup button { padding: 10px; background: var(--win-green-dark); color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        .hidden { display: none !important; }
+
+        .time-detail-row { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid #eee; margin-top: 8px; padding-top: 8px; color: #555; }
+        .time-val { font-weight: bold; color: #000; }
+
+        #final-img-container {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: white;
+            justify-content: center; align-items: center;
+            z-index: 10;
+        }
+        #final-img-container img { max-width: 95%; max-height: 95%; object-fit: contain; }
+
+        .copyright-footer {
+            font-size: 9px;
+            color: #999;
+            text-align: left;
+            margin-top: 15px;
+            border-top: 1px solid #f2f2f2;
+            padding-top: 5px;
+            direction: ltr;
+        }
+    </style>
+</head>
+<body oncontextmenu="return false;"> <div class="window" id="app-window">
+    <div class="title-bar" id="drag-handle">
+        <span class="win-title">העברה...</span>
+        <div class="controls">
+            <div class="btn" onclick="minimizeWin()">－</div>
+            <div class="btn" onclick="maximizeWin()">▢</div>
+            <div class="btn close" onclick="closeWin()">✕</div>
+        </div>
+    </div>
+
+    <div id="setup-screen" class="setup">
+        <b style="font-size: 14px;">מלא/י פרטים </b>
+        <input type="text" id="in-bride" placeholder="שם הכלה">
+        <input type="text" id="in-groom" placeholder="שם החתן">
+        <label style="font-size: 11px;">תאריך אירוסין (0%):</label>
+        <input type="datetime-local" id="in-start">
+        <label style="font-size: 11px;">תאריך חופה (100%):</label>
+        <input type="datetime-local" id="in-end">
+        <label style="font-size: 11px;">תמונה אישית (אופציונלי):</label>
+        <input type="file" id="in-img" accept="image/*">
+        <label style="font-size: 11px;">מנגינה מותאמת אישית (אופציונלי):</label>
+        <input type="file" id="in-audio" accept="audio/*">
+        <button onclick="saveData()">התחל העברה</button>
+        <div class="copyright-footer">elishevab002@gmail.com . All rights reserved © EB.DEV</div>
+    </div>
+
+    <div id="main-screen" class="content hidden">
+        <div class="main-status" id="perc-text">0% הושלמו</div>
+        <div id="graph-area">
+            <canvas id="canvas"></canvas>
+            <div id="final-img-container"><img id="couple-photo" src=""></div>
+        </div>
+        <div id="progress-wrapper"><div id="progress-bar"></div></div>
+        <div class="details-text">
+            <div id="expanded-info">
+                <div>מעביר מ- <strong id="disp-bride"></strong> אל <strong id="disp-groom"></strong></div>
+                <div class="time-detail-row">
+                    <div>שם: <span id="bride-name-detail" class="time-val"></span></div>
+                    <span>זמן שנותר לחופה:</span>
+                    <span id="detailed-countdown" class="time-val">מחשב...</span>
+                </div>
+            </div>
+        </div>
+        <div class="toggle-btn" onclick="toggleDetails()" id="btn-toggle">🔼 פחות פרטים</div>
+        <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px;">
+            <div class="copyright-footer" style="border: none; margin: 0; padding: 0;">elishevab002@gmail.com . All rights reserved © EB.DEV</div>
+            <div style="font-size: 9px; color: #ccc; cursor: pointer;" onclick="localStorage.clear(); location.reload();">איפוס הגדרות</div>
+        </div>
+    </div>
+</div>
+
+<audio id="audio-player" loop></audio>
+
+<script>
+    /* תוספת אבטחה: מניעת קיצורי מקלדת לכלי מפתחים (F12, Ctrl+Shift+I) */
+    document.onkeydown = function(e) {
+        if(e.keyCode == 123 || (e.ctrlKey && e.shiftKey && e.keyCode == 73)) return false;
+    };
+
+    /* תוספת: רישום ה-Service Worker לאופליין */
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js');
+    }
+
+    /* הקוד המקורי שלך ממשיך כאן ללא שינוי */
+    let config = null, visualP = 0, points = [], audioStarted = false;
+    const dbName = "WeddingStorage";
+    const win = document.getElementById('app-window');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const player = document.getElementById('audio-player');
+
+    function openDB() {
+        return new Promise((res) => {
+            const req = indexedDB.open(dbName, 1);
+            req.onupgradeneeded = e => e.target.result.createObjectStore("files");
+            req.onsuccess = e => res(e.target.result);
+        });
+    }
+
+    let isDragging = false, offset = { x: 0, y: 0 };
+    document.getElementById('drag-handle').onmousedown = e => { if(!win.classList.contains('maximized')) { isDragging = true; offset.x = e.clientX - win.offsetLeft; offset.y = e.clientY - win.offsetTop; } };
+    document.onmousemove = e => { if (isDragging) { win.style.left = (e.clientX - offset.x) + 'px'; win.style.top = (e.clientY - offset.y) + 'px'; } };
+    document.onmouseup = () => isDragging = false;
+
+    function minimizeWin() { win.classList.toggle('minimized'); }
+    function maximizeWin() { win.classList.toggle('maximized'); setTimeout(resizeCanvas, 50); }
+    function closeWin() { win.style.display = 'none'; player.pause(); player.currentTime = 0; }
+    function resizeCanvas() { 
+        const area = document.getElementById('graph-area');
+        canvas.width = area.clientWidth; 
+        canvas.height = area.clientHeight; 
+    }
+
+    function toggleDetails() {
+        const graphArea = document.getElementById('graph-area');
+        const progressWrapper = document.getElementById('progress-wrapper');
+        const info = document.getElementById('expanded-info');
+        const isVisible = graphArea.style.display !== 'none';
+        
+        graphArea.style.display = isVisible ? 'none' : 'block';
+        info.style.display = isVisible ? 'none' : 'block';
+        progressWrapper.style.display = isVisible ? 'block' : 'none';
+        document.getElementById('btn-toggle').innerText = isVisible ? "🔽 פרטים נוספים" : "🔼 פחות פרטים";
+        
+        if (!isVisible) setTimeout(resizeCanvas, 10);
+    }
+
+    for(let i=0; i<=100; i++) {
+        const wave1 = Math.sin(i * 0.15) * 12;
+        const wave2 = Math.sin(i * 0.4) * 5;
+        const noise = Math.random() * 8;
+        points.push(50 + wave1 + wave2 + noise);
+    }
+
+    async function saveData() {
+        const settings = {
+            bride: document.getElementById('in-bride').value,
+            groom: document.getElementById('in-groom').value,
+            s: new Date(document.getElementById('in-start').value).getTime(),
+            e: new Date(document.getElementById('in-end').value).getTime()
+        };
+        if(!settings.s || !settings.e) return alert("נא להזין תאריכים");
+        localStorage.setItem('wedding_cfg_final', JSON.stringify(settings));
+
+        const db = await openDB();
+        const tx = db.transaction("files", "readwrite");
+        const store = tx.objectStore("files");
+
+        store.delete("brideImg");
+        store.delete("brideAudio");
+
+        const img = document.getElementById('in-img').files[0];
+        const audio = document.getElementById('in-audio').files[0];
+        
+        if(img) store.put(img, "brideImg");
+        if(audio) store.put(audio, "brideAudio");
+        
+        tx.oncomplete = () => location.reload();
+    }
+
+    function update() {
+        if(!config) return;
+        const now = Date.now();
+        const targetP = Math.max(0, Math.min(100, ((now - config.s) / (config.e - config.s)) * 100));
+        visualP += (targetP - visualP) * 0.05;
+
+        if (targetP >= 100) {
+            visualP = 100;
+            document.getElementById('perc-text').innerText = "100% הושלמו";
+            document.getElementById('progress-bar').style.width = "100%";
+            if (!audioStarted) { audioStarted = true; finish(); }
+        } else {
+            document.getElementById('perc-text').innerText = Math.floor(visualP) + "% הושלמו";
+            document.getElementById('progress-bar').style.width = visualP + "%";
+        }
+
+        const diff = config.e - now;
+        if(diff >= 0) {
+            const d = Math.floor(diff/86400000);
+            const h = Math.floor((diff%86400000)/3600000);
+            const m = Math.floor((diff%3600000)/60000);
+            const s = Math.floor((diff%60000)/1000);
+            document.getElementById('detailed-countdown').innerText = `${d} ימים, ${h} שעות, ${m} דקות ו-${s} שניות`;
+        }
+        draw();
+    }
+
+    async function finish() {
+        const db = await openDB();
+        const store = db.transaction("files", "readonly").objectStore("files");
+        
+        store.get("brideAudio").onsuccess = (e) => {
+            if(e.target.result) player.src = URL.createObjectURL(e.target.result);
+            else player.src = "./חופה_[cut_133sec].mp3";
+            player.play();
+        };
+
+        store.get("brideImg").onsuccess = (e) => {
+            if(e.target.result) {
+                document.getElementById('couple-photo').src = URL.createObjectURL(e.target.result);
+                document.getElementById('final-img-container').style.display = 'flex';
+            }
+        };
+    }
+
+    function draw() {
+        if(!ctx || document.getElementById('graph-area').style.display === 'none' || audioStarted) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const w = canvas.width, h = canvas.height;
+        const progressX = (visualP / 100) * w;
+
+        ctx.fillStyle = "white"; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "#e6f3e7"; ctx.fillRect(w - progressX, 0, progressX, h);
+
+        ctx.strokeStyle = "rgba(200, 200, 200, 0.3)";
+        ctx.lineWidth = 1;
+        const gridSize = 20;
+        for(let x=0; x<=w; x+=gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for(let y=0; y<=h; y+=gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+        ctx.fillStyle = "#26a641"; 
+        ctx.beginPath(); ctx.moveTo(w, h);
+        for(let i=0; i <= visualP; i++) { ctx.lineTo(w - (i/100*w), h - points[i]); }
+        ctx.lineTo(w - progressX, h); ctx.fill();
+
+        const currentY = h - points[Math.min(Math.floor(visualP), 100)];
+        ctx.strokeStyle = "#000"; ctx.beginPath(); ctx.moveTo(0, currentY); ctx.lineTo(w, currentY); ctx.stroke();
+        ctx.fillStyle = "#000"; ctx.font = "bold 11px Segoe UI"; ctx.textAlign = "center";
+        ctx.fillText("מהירות הלב: " + Math.floor(points[Math.min(Math.floor(visualP), 100)] + 60) + " BPM", w/2, currentY - 10);
+    }
+
+    function init() {
+        const saved = localStorage.getItem('wedding_cfg_final');
+        if(saved) {
+            config = JSON.parse(saved);
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('main-screen').classList.remove('hidden');
+            document.getElementById('disp-bride').innerText = config.bride;
+            document.getElementById('disp-groom').innerText = config.groom;
+            document.getElementById('bride-name-detail').innerText = config.bride;
+            resizeCanvas();
+            setInterval(update, 50);
+        }
+    }
+    init();
+</script>
+</body>
+</html>
