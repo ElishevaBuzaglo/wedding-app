@@ -3,6 +3,7 @@ const ASSETS = [
   './index.html',
   './manifest.json',
   './icon.png',
+  './favicon.png',
   './חופה_[cut_133sec].mp3'
 ];
 
